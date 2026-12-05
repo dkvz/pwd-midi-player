@@ -43,6 +43,10 @@ impl Player {
         let child = Command::new("fluidsynth")
             .arg("-a")
             .arg("pulseaudio")
+            // `-ni`: disable MIDI input and the interactive shell. Without `-i`,
+            // fluidsynth reads EOF from stdin and aborts immediately; with `-i`
+            // it plays the files and exits once playback has finished.
+            .arg("-ni")
             .arg(&self.soundfont)
             .arg(track)
             .stdin(Stdio::null())
