@@ -29,7 +29,11 @@ pub(crate) fn build_ui(app: &Application) {
         format!("{} track(s) found. Click a track to play it.", tracks.len())
     };
 
-    let head_label = Label::builder().label("MIDI Player").xalign(0.0).build();
+    let head_label = Label::builder()
+        .label(format!("Current dir.: {}", cwd.display().to_string()))
+        .xalign(0.0)
+        .wrap(true)
+        .build();
     // title.add_css_class("title-1");
 
     let list = ListBox::builder()
