@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use gtk4::prelude::*;
 use gtk4::{
-    Application, ApplicationWindow, Box as GtkBox, Button, ComboBoxText, Label, ListBox, ListBoxRow,
-    Orientation, ScrolledWindow, SelectionMode, glib,
+    Adjustment, Application, ApplicationWindow, Box as GtkBox, Button, ComboBoxText, Label, ListBox,
+    ListBoxRow, Orientation, Scale, ScrolledWindow, SelectionMode, glib,
 };
 
 use crate::player::{self, Player};
@@ -66,6 +66,25 @@ pub(crate) fn build_ui(app: &Application) {
     soundfont_row.append(&soundfont_label);
     soundfont_row.append(&soundfont_combo);
 
+    let gain_label = Label::builder().label("Gain:").xalign(0.0).build();
+    let gain_value_label = Label::builder()
+        .label(format!("{:.2}", player.borrow().gain()))
+        .xalign(1.0)
+        .width_chars(4)
+        .build();
+    let gain_adjustment = Adjustment::new(player.borrow().gain(), 0.0, 1.0, 0.01, 0.05, 0.0);
+    let gain_scale = Scale::builder()
+        .orientation(Orientation::Horizontal)
+        .adjustment(&gain_adjustment)
+        .draw_value(false)
+        .hexpand(true)
+        .build();
+
+    let gain_row = GtkBox::new(Orientation::Horizontal, 8);
+    gain_row.append(&gain_label);
+    gain_row.append(&gain_scale);
+    gain_row.append(&gain_value_label);
+
     let list = ListBox::builder()
         .selection_mode(SelectionMode::Single)
         .activate_on_single_click(true)
@@ -122,6 +141,7 @@ pub(crate) fn build_ui(app: &Application) {
     root.set_margin_end(16);
     root.append(&head_label);
     root.append(&soundfont_row);
+    root.append(&gain_row);
     root.append(&scrolled);
     root.append(&status);
     root.append(&controls);
@@ -177,6 +197,17 @@ pub(crate) fn build_ui(app: &Application) {
                 player::soundfont_name(soundfont)
             ));
             sync_controls(&player, &stop_button, &resume_button);
+        }
+    });
+
+    gain_adjustment.connect_value_changed({
+        let player = Rc::clone(&player);
+        let gain_value_label = gain_value_label.clone();
+
+        move |adjustment| {
+            let gain = adjustment.value();
+            player.borrow_mut().set_gain(gain);
+            gain_value_label.set_text(&format!("{gain:.2}"));
         }
     });
 

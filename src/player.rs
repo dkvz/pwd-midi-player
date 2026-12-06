@@ -6,6 +6,7 @@ use crate::tracks::track_name;
 
 const DEFAULT_SOUNDFONT_DIR: &str = "/usr/share/sounds/sf2";
 const DEFAULT_SOUNDFONT_NAME: &str = "default-GM.sf2";
+const DEFAULT_GAIN: f64 = 0.2;
 
 pub(crate) fn soundfont_dir() -> PathBuf {
     PathBuf::from(DEFAULT_SOUNDFONT_DIR)
@@ -55,6 +56,7 @@ pub(crate) struct Player {
     paused: bool,
     current_track: Option<PathBuf>,
     soundfont: PathBuf,
+    gain: f64,
 }
 
 impl Player {
@@ -64,6 +66,7 @@ impl Player {
             paused: false,
             current_track: None,
             soundfont: soundfont.unwrap_or_else(|| soundfont_dir().join(DEFAULT_SOUNDFONT_NAME)),
+            gain: DEFAULT_GAIN,
         }
     }
 
@@ -75,6 +78,14 @@ impl Player {
         self.terminate();
         self.current_track = None;
         self.soundfont = soundfont;
+    }
+
+    pub(crate) fn set_gain(&mut self, gain: f64) {
+        self.gain = gain.clamp(0.0, 1.0);
+    }
+
+    pub(crate) fn gain(&self) -> f64 {
+        self.gain
     }
 
 
@@ -93,6 +104,8 @@ impl Player {
         let child = Command::new("fluidsynth")
             .arg("-a")
             .arg("pulseaudio")
+            .arg("-g")
+            .arg(format!("{:.2}", self.gain))
             // `-ni`: disable MIDI input and the interactive shell. Without `-i`,
             // fluidsynth reads EOF from stdin and aborts immediately; with `-i`
             // it plays the files and exits once playback has finished.
