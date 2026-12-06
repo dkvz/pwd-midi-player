@@ -29,8 +29,8 @@ pub(crate) fn build_ui(app: &Application) {
         format!("{} track(s) found. Click a track to play it.", tracks.len())
     };
 
-    let title = Label::builder().label("MIDI Player").xalign(0.0).build();
-    title.add_css_class("title-1");
+    let head_label = Label::builder().label("MIDI Player").xalign(0.0).build();
+    // title.add_css_class("title-1");
 
     let list = ListBox::builder()
         .selection_mode(SelectionMode::Single)
@@ -86,16 +86,16 @@ pub(crate) fn build_ui(app: &Application) {
     root.set_margin_bottom(16);
     root.set_margin_start(16);
     root.set_margin_end(16);
-    root.append(&title);
+    root.append(&head_label);
     root.append(&scrolled);
     root.append(&status);
     root.append(&controls);
 
     let window = ApplicationWindow::builder()
         .application(app)
-        .title("MIDI Player")
+        .title("Current dir MIDI Player")
         .default_width(600)
-        .default_height(420)
+        .default_height(620)
         .child(&root)
         .build();
 
