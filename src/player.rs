@@ -1,14 +1,53 @@
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
 use crate::tracks::track_name;
 
-const DEFAULT_SOUNDFONT: &str = "/usr/share/sounds/sf2/default-GM.sf2";
+const DEFAULT_SOUNDFONT_DIR: &str = "/usr/share/sounds/sf2";
+const DEFAULT_SOUNDFONT_NAME: &str = "default-GM.sf2";
 
-pub(crate) fn soundfont_path() -> PathBuf {
-    std::env::var_os("FLUIDSYNTH_SOUNDFONT")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(DEFAULT_SOUNDFONT))
+pub(crate) fn soundfont_dir() -> PathBuf {
+    PathBuf::from(DEFAULT_SOUNDFONT_DIR)
+}
+
+pub(crate) fn scan_soundfonts(dir: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+
+    let mut soundfonts: Vec<PathBuf> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.is_file() && is_sf2_file(path))
+        .collect();
+
+    soundfonts.sort_by_key(|path| soundfont_name(path).to_lowercase());
+    soundfonts
+}
+
+pub(crate) fn default_soundfont_path(soundfonts: &[PathBuf]) -> Option<PathBuf> {
+    soundfonts
+        .iter()
+        .find(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name == DEFAULT_SOUNDFONT_NAME)
+        })
+        .cloned()
+        .or_else(|| soundfonts.first().cloned())
+}
+
+fn is_sf2_file(path: &Path) -> bool {
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("sf2"))
+}
+
+pub(crate) fn soundfont_name(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.display().to_string())
 }
 
 pub(crate) struct Player {
@@ -19,19 +58,30 @@ pub(crate) struct Player {
 }
 
 impl Player {
-    pub(crate) fn new(soundfont: PathBuf) -> Self {
+    pub(crate) fn new(soundfont: Option<PathBuf>) -> Self {
         Self {
             child: None,
             paused: false,
             current_track: None,
-            soundfont,
+            soundfont: soundfont.unwrap_or_else(|| soundfont_dir().join(DEFAULT_SOUNDFONT_NAME)),
         }
     }
+
+    pub(crate) fn set_soundfont(&mut self, soundfont: PathBuf) {
+        if self.soundfont == soundfont {
+            return;
+        }
+
+        self.terminate();
+        self.current_track = None;
+        self.soundfont = soundfont;
+    }
+
 
     pub(crate) fn play(&mut self, track: &Path) -> Result<(), String> {
         if !self.soundfont.is_file() {
             return Err(format!(
-                "SoundFont not found at {}. Set FLUIDSYNTH_SOUNDFONT to a valid .sf2 file.",
+                "SoundFont not found at {}. Select a valid .sf2 file.",
                 self.soundfont.display()
             ));
         }

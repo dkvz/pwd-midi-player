@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use gtk4::prelude::*;
 use gtk4::{
-    Application, ApplicationWindow, Box as GtkBox, Button, Label, ListBox, ListBoxRow, Orientation,
-    ScrolledWindow, SelectionMode, glib,
+    Application, ApplicationWindow, Box as GtkBox, Button, ComboBoxText, Label, ListBox, ListBoxRow,
+    Orientation, ScrolledWindow, SelectionMode, glib,
 };
 
 use crate::player::{self, Player};
@@ -15,18 +15,23 @@ use crate::tracks::{scan_tracks, track_name};
 pub(crate) fn build_ui(app: &Application) {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let tracks = Rc::new(scan_tracks(&cwd));
-    let soundfont = player::soundfont_path();
-    let player = Rc::new(RefCell::new(Player::new(soundfont.clone())));
+    let soundfont_dir = player::soundfont_dir();
+    let soundfonts = Rc::new(player::scan_soundfonts(&soundfont_dir));
+    let default_soundfont = player::default_soundfont_path(&soundfonts);
+    let player = Rc::new(RefCell::new(Player::new(default_soundfont.clone())));
 
     let initial_status = if tracks.is_empty() {
         format!("No .mid or .midi files found in {}.", cwd.display())
-    } else if !soundfont.is_file() {
+    } else if soundfonts.is_empty() {
+        format!("No .sf2 files found in {}.", soundfont_dir.display())
+    } else if let Some(soundfont) = default_soundfont.as_ref() {
         format!(
-            "SoundFont not found at {}. Set FLUIDSYNTH_SOUNDFONT to a valid .sf2 file.",
-            soundfont.display()
+            "{} track(s) found. Using {}. Click a track to play it.",
+            tracks.len(),
+            player::soundfont_name(soundfont)
         )
     } else {
-        format!("{} track(s) found. Click a track to play it.", tracks.len())
+        format!("{} track(s) found. Select a SoundFont to play them.", tracks.len())
     };
 
     let head_label = Label::builder()
@@ -35,6 +40,31 @@ pub(crate) fn build_ui(app: &Application) {
         .wrap(true)
         .build();
     // title.add_css_class("title-1");
+
+    let soundfont_label = Label::builder().label("SoundFont:").xalign(0.0).build();
+    let soundfont_combo = ComboBoxText::new();
+    soundfont_combo.set_hexpand(true);
+
+    let mut default_index: Option<u32> = None;
+    for (index, soundfont) in soundfonts.iter().enumerate() {
+        soundfont_combo.append_text(&player::soundfont_name(soundfont));
+        if default_soundfont
+            .as_ref()
+            .is_some_and(|default| default == soundfont)
+        {
+            default_index = Some(index as u32);
+        }
+    }
+    if let Some(index) = default_index {
+        soundfont_combo.set_active(Some(index));
+    } else if !soundfonts.is_empty() {
+        soundfont_combo.set_active(Some(0));
+    }
+    soundfont_combo.set_sensitive(!soundfonts.is_empty());
+
+    let soundfont_row = GtkBox::new(Orientation::Horizontal, 8);
+    soundfont_row.append(&soundfont_label);
+    soundfont_row.append(&soundfont_combo);
 
     let list = ListBox::builder()
         .selection_mode(SelectionMode::Single)
@@ -91,6 +121,7 @@ pub(crate) fn build_ui(app: &Application) {
     root.set_margin_start(16);
     root.set_margin_end(16);
     root.append(&head_label);
+    root.append(&soundfont_row);
     root.append(&scrolled);
     root.append(&status);
     root.append(&controls);
@@ -121,6 +152,31 @@ pub(crate) fn build_ui(app: &Application) {
             };
 
             play_track(track, &player, &status, &stop_button, &resume_button);
+        }
+    });
+
+    soundfont_combo.connect_changed({
+        let soundfonts = Rc::clone(&soundfonts);
+        let player = Rc::clone(&player);
+        let status = status.clone();
+        let stop_button = stop_button.clone();
+        let resume_button = resume_button.clone();
+
+        move |combo| {
+            let Some(index) = combo.active() else {
+                return;
+            };
+            let Some(soundfont) = soundfonts.get(index as usize) else {
+                return;
+            };
+
+            player.borrow_mut().set_soundfont(soundfont.clone());
+            status.remove_css_class("error");
+            status.set_text(&format!(
+                "SoundFont selected: {}",
+                player::soundfont_name(soundfont)
+            ));
+            sync_controls(&player, &stop_button, &resume_button);
         }
     });
 
